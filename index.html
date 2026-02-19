@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>カスタム・名前ルーレット Pro+</title>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #ff4757;
+            --glass-bg: rgba(255, 255, 255, 0.12);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --accent-color: #2ed573;
+            --info-color: #1e90ff;
+            --warning-color: #ffa502;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            margin: 0; padding: 0; 
+            height: 100vh;
+            width: 100vw;
+            display: flex; justify-content: center; align-items: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            color: #fff; 
+            overflow: hidden;
+        }
+
+        .container {
+            width: 95%; 
+            height: 98vh; 
+            max-width: 500px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px; 
+            padding: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            text-align: center; 
+            display: flex; 
+            flex-direction: column; 
+            position: relative;
+        }
+
+        .view {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            justify-content: space-between;
+        }
+
+        .view.active { display: flex; }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+
+        h1 {
+            font-size: 1.1rem;
+            margin: 0;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            flex-grow: 1;
+        }
+
+        .roulette-area {
+            position: relative; 
+            width: min(240px, 42vh);
+            height: min(240px, 42vh);
+            margin: 5px auto;
+            flex-shrink: 0;
+        }
+
+        #rouletteCanvas {
+            width: 100%; height: 100%; border-radius: 50%;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+        }
+
+        .pointer {
+            position: absolute; top: -12px; left: 50%;
+            transform: translateX(-50%); width: 0; height: 0;
+            border-left: 12px solid transparent; border-right: 12px solid transparent;
+            border-top: 25px solid var(--primary-color);
+            z-index: 10; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+            transition: transform 0.1s ease; /* カチカチ揺れる用 */
+        }
+
+        /* 針が揺れるアニメーション用クラス */
+        .pointer.tick { transform: translateX(-50%) rotate(-15deg); }
+
+        .status-info {
+            font-size: 0.85rem;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+
+        .controls { display: flex; flex-direction: column; gap: 8px; }
+
+        button {
+            padding: 10px 20px; border: none; border-radius: 50px;
+            font-family: inherit; font-size: 1rem; font-weight: bold;
+            cursor: pointer; transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        #spinBtn { background: var(--primary-color); color: white; }
+        #spinBtn:disabled { background: #888; cursor: not-allowed; opacity: 0.6; }
+        
+        .icon-btn {
+            background: rgba(255,255,255,0.2); color: white;
+            width: 36px; height: 36px; border-radius: 50%; padding: 0;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .settings-content {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 10px 0;
+            overflow-y: auto;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            background: rgba(0,0,0,0.2);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            color: #fff;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            resize: none;
+            outline: none;
+        }
+
+        .save-btn { background: var(--accent-color); color: white; }
+        .util-btn { background: rgba(255,255,255,0.2); color: white; font-size: 0.75rem; padding: 8px 12px; border-radius: 10px; }
+        .preset-btn { background: var(--info-color); color: white; font-size: 0.75rem; padding: 5px 10px; border-radius: 8px; flex: 1; }
+
+        .number-grid {
+            display: grid; 
+            grid-template-columns: repeat(5, 1fr);
+            gap: 3px;
+            background: rgba(0,0,0,0.2); 
+            padding: 6px; 
+            border-radius: 10px;
+            max-height: 20vh;
+            overflow-y: auto;
+        }
+
+        .num-cell {
+            font-size: 0.55rem; padding: 4px 1px;
+            background: rgba(255,255,255,0.1); border-radius: 4px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            transition: all 0.3s ease;
+        }
+
+        .num-cell.used { opacity: 0.15; text-decoration: line-through; color: #ccc; }
+        .num-cell.winner-highlight {
+            background: var(--accent-color);
+            transform: scale(1.1);
+            z-index: 5;
+            box-shadow: 0 0 10px var(--accent-color);
+        }
+
+        #resultDisplay {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
+            background: rgba(255,255,255,0.98); color: #333;
+            padding: 20px; border-radius: 20px; font-size: 2.2rem; font-weight: bold;
+            z-index: 100; display: none; box-shadow: 0 10px 50px rgba(0,0,0,0.6);
+            width: 85%; max-width: 400px; text-align: center;
+        }
+
+        #resultDisplay.show { display: block; animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes popIn { to { transform: translate(-50%, -50%) scale(1); } }
+
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(255,255,255,0.1);
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+        }
+
+        /* スイッチ風スタイル */
+        .toggle-switch {
+            position: relative; width: 40px; height: 20px;
+            appearance: none; background: #888; border-radius: 20px;
+            outline: none; cursor: pointer; transition: 0.3s;
+        }
+        .toggle-switch:checked { background: var(--accent-color); }
+        .toggle-switch::before {
+            content: ''; position: absolute; width: 16px; height: 16px;
+            border-radius: 50%; top: 2px; left: 2px; background: #fff; transition: 0.3s;
+        }
+        .toggle-switch:checked::before { left: 22px; }
+
+        svg { width: 18px; height: 18px; fill: currentColor; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- メインビュー -->
+        <div id="mainView" class="view active">
+            <div class="header-bar">
+                <button id="muteBtn" class="icon-btn" title="ミュート切替">
+                    <svg id="muteIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                </button>
+                <h1>お名前ルーレット</h1>
+                <button id="toSettingsBtn" class="icon-btn" title="設定を開く">
+                    <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.21.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                </button>
+            </div>
+            
+            <div class="roulette-area">
+                <div id="roulettePointer" class="pointer"></div>
+                <canvas id="rouletteCanvas" width="600" height="600"></canvas>
+            </div>
+
+            <div class="status-info" id="statusText">残り: --名</div>
+
+            <div class="controls">
+                <button id="spinBtn">ルーレットを回す！</button>
+                <div class="number-grid" id="numberGrid"></div>
+                
+                <div style="display: flex; gap: 10px; justify-content: center; margin-top: 5px;">
+                    <button id="resetBtn" style="background: rgba(255,255,255,0.15); color: white; font-size: 0.75rem; padding: 5px 15px; border-radius: 10px;">
+                        やり直す
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 設定ビュー -->
+        <div id="settingsView" class="view">
+            <h1>メンバー設定</h1>
+            <div class="settings-content">
+                <div class="status-info" id="countDisplay">現在: 0名</div>
+                
+                <div class="setting-row">
+                    <span>クイックモード (高速)</span>
+                    <input type="checkbox" id="quickModeCheck" class="toggle-switch">
+                </div>
+
+                <div style="display: flex; gap: 5px;">
+                    <button id="shuffleBtn" class="util-btn" style="flex:1;">リストを混ぜる</button>
+                    <button id="clearBtn" class="util-btn" style="flex:1; background: var(--primary-color);">全削除</button>
+                </div>
+
+                <div style="display: flex; gap: 5px;">
+                    <button id="preset20Btn" class="preset-btn">20人(A-T)</button>
+                    <button id="preset40Btn" class="preset-btn">1-40番</button>
+                </div>
+
+                <textarea id="nameInput" placeholder="名前を1行ずつ入力..."></textarea>
+                <button id="saveSettingsBtn" class="save-btn">設定を保存して開始</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultDisplay"></div>
+
+    <script>
+        const canvas = document.getElementById('rouletteCanvas');
+        const ctx = canvas.getContext('2d');
+        const pointer = document.getElementById('roulettePointer');
+        const spinBtn = document.getElementById('spinBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+        const toSettingsBtn = document.getElementById('toSettingsBtn');
+        const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+        const shuffleBtn = document.getElementById('shuffleBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const quickModeCheck = document.getElementById('quickModeCheck');
+        const preset20Btn = document.getElementById('preset20Btn');
+        const preset40Btn = document.getElementById('preset40Btn');
+        const nameInput = document.getElementById('nameInput');
+        const countDisplay = document.getElementById('countDisplay');
+        const numberGrid = document.getElementById('numberGrid');
+        const statusText = document.getElementById('statusText');
+        const resultDisplay = document.getElementById('resultDisplay');
+        const mainView = document.getElementById('mainView');
+        const settingsView = document.getElementById('settingsView');
+
+        // --- Web Audio API ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let isMuted = false;
+
+        function playTickSound() {
+            if (isMuted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.05);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+            
+            // 針の視覚リアクション
+            pointer.classList.add('tick');
+            setTimeout(() => pointer.classList.remove('tick'), 50);
+        }
+
+        function playWinSound() {
+            if (isMuted) return;
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.08);
+                gain.gain.setValueAtTime(0, audioCtx.currentTime + i * 0.08);
+                gain.gain.linearRampToValueAtTime(0.1, audioCtx.currentTime + i * 0.08 + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.5);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + i * 0.08);
+                osc.stop(audioCtx.currentTime + i * 0.08 + 0.6);
+            });
+        }
+
+        // --- データ管理 ---
+        const STORAGE_KEY = 'roulette_names_v3';
+        let initialNames = [];
+        let remainingNames = [];
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        function loadFromStorage() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                initialNames = JSON.parse(saved);
+            } else {
+                initialNames = ["児童A", "児童B", "児童C", "児童D", "児童E", "児童F", "児童G", "児童H", "児童I", "児童J", "児童K", "児童L", "児童M", "児童N", "児童O", "児童P", "児童Q", "児童R", "児童S", "児童T"];
+            }
+            remainingNames = [...initialNames];
+        }
+
+        function initApp() {
+            loadFromStorage();
+            nameInput.value = initialNames.join('\n');
+            updateCount();
+            initGrid();
+            drawRoulette();
+            updateStatusDisplay();
+        }
+
+        function updateCount() {
+            const lines = nameInput.value.split('\n').map(s => s.trim()).filter(s => s !== "");
+            countDisplay.textContent = `現在: ${lines.length}名`;
+        }
+
+        function initGrid() {
+            numberGrid.innerHTML = '';
+            initialNames.forEach((name, index) => {
+                const div = document.createElement('div');
+                div.className = 'num-cell';
+                div.id = `cell-${index}`;
+                div.textContent = name;
+                if (!remainingNames.includes(name)) div.classList.add('used');
+                numberGrid.appendChild(div);
+            });
+        }
+
+        function updateStatusDisplay() {
+            statusText.textContent = `残り: ${remainingNames.length}名`;
+        }
+
+        function drawRoulette() {
+            const count = remainingNames.length;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = canvas.width / 2 - 10;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (count === 0) {
+                ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill();
+                return;
+            }
+
+            const arcSize = (Math.PI * 2) / count;
+            remainingNames.forEach((name, i) => {
+                const startAngle = i * arcSize;
+                ctx.beginPath();
+                const originalIndex = initialNames.indexOf(name);
+                ctx.fillStyle = `hsl(${(originalIndex * 137.5) % 360}, 65%, 55%)`;
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, startAngle + arcSize);
+                ctx.lineTo(centerX, centerY);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + arcSize / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#fff';
+                let fontSize = count > 30 ? 12 : (count > 20 ? 16 : 22);
+                ctx.font = `bold ${fontSize}px sans-serif`;
+                const displayName = name.length > 8 ? name.substring(0, 7) + '..' : name;
+                ctx.fillText(displayName, radius - 20, fontSize / 3);
+                ctx.restore();
+            });
+            ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.arc(centerX, centerY, 8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        function spin() {
+            if (isSpinning || remainingNames.length === 0) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+
+            const count = remainingNames.length;
+            const winnerIndex = Math.floor(Math.random() * count);
+            const selectedName = remainingNames[winnerIndex];
+
+            const arcSizeDeg = 360 / count;
+            const winnerCenterAngle = (winnerIndex + 0.5) * arcSizeDeg;
+            const rotationToPointer = (270 - winnerCenterAngle + 360) % 360;
+            
+            // クイックモード判定
+            const duration = quickModeCheck.checked ? 1500 : 4000;
+            const extraSpins = 360 * (quickModeCheck.checked ? 3 : 6); 
+            
+            const startRotation = currentRotation;
+            const targetRotation = currentRotation + ((rotationToPointer - (currentRotation % 360) + 360) % 360) + extraSpins;
+            const startTime = performance.now();
+
+            let lastTickRotation = startRotation;
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                // イージング
+                const easeOut = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+                currentRotation = startRotation + (targetRotation - startRotation) * easeOut;
+                
+                canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+                // 「カチッ」という音の判定
+                if (currentRotation - lastTickRotation > arcSizeDeg) {
+                    playTickSound();
+                    lastTickRotation = currentRotation;
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    setTimeout(() => showResult(selectedName), 200);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function showResult(name) {
+            playWinSound();
+            resultDisplay.textContent = name;
+            resultDisplay.classList.add('show');
+            confetti({ particleCount: 150, spread: 90, origin: { y: 0.6 }, zIndex: 200 });
+
+            const originalIndex = initialNames.indexOf(name);
+            const cell = document.getElementById(`cell-${originalIndex}`);
+            if (cell) cell.classList.add('winner-highlight');
+
+            setTimeout(() => {
+                resultDisplay.classList.remove('show');
+                if (cell) {
+                    cell.classList.remove('winner-highlight');
+                    cell.classList.add('used');
+                }
+                
+                remainingNames = remainingNames.filter(n => n !== name);
+                drawRoulette();
+                updateStatusDisplay();
+                isSpinning = false;
+                if (remainingNames.length > 0) spinBtn.disabled = false;
+            }, 2500);
+        }
+
+        // --- イベント設定 ---
+        toSettingsBtn.onclick = () => {
+            mainView.classList.remove('active');
+            settingsView.classList.add('active');
+        };
+
+        muteBtn.onclick = () => {
+            isMuted = !isMuted;
+            muteIcon.innerHTML = isMuted ? 
+                '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>' : 
+                '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>';
+        };
+
+        saveSettingsBtn.onclick = () => {
+            const lines = nameInput.value.split('\n').map(s => s.trim()).filter(s => s !== "");
+            if (lines.length === 0) return;
+            initialNames = lines;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(initialNames));
+            reset();
+            settingsView.classList.remove('active');
+            mainView.classList.add('active');
+        };
+
+        shuffleBtn.onclick = () => {
+            let lines = nameInput.value.split('\n').map(s => s.trim()).filter(s => s !== "");
+            for (let i = lines.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [lines[i], lines[j]] = [lines[j], lines[i]];
+            }
+            nameInput.value = lines.join('\n');
+            updateCount();
+        };
+
+        clearBtn.onclick = () => {
+            if(confirm("リストをすべて消去しますか？")) {
+                nameInput.value = "";
+                updateCount();
+            }
+        };
+
+        preset20Btn.onclick = () => {
+            nameInput.value = ["児童A", "児童B", "児童C", "児童D", "児童E", "児童F", "児童G", "児童H", "児童I", "児童J", "児童K", "児童L", "児童M", "児童N", "児童O", "児童P", "児童Q", "児童R", "児童S", "児童T"].join('\n');
+            updateCount();
+        };
+
+        preset40Btn.onclick = () => {
+            nameInput.value = Array.from({length: 40}, (_, i) => `${i + 1}番`).join('\n');
+            updateCount();
+        };
+
+        nameInput.oninput = updateCount;
+
+        function reset() {
+            if (isSpinning) return;
+            remainingNames = [...initialNames];
+            currentRotation = 0;
+            canvas.style.transform = `rotate(0deg)`;
+            initGrid();
+            drawRoulette();
+            updateStatusDisplay();
+            spinBtn.disabled = false;
+        }
+
+        resetBtn.onclick = reset;
+        spinBtn.onclick = spin;
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
